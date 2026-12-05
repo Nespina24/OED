@@ -143,9 +143,9 @@ mocha.describe('groups API', () => {
 				});
 			});
 			mocha.describe('Non-Admin roles: ', () => {
-				for (const role of Object.keys(User.role)) {
+				for (const role of Object.values(User.role)) {
 					// Response status code should be 403 if improper role.
-					if (User.role[role] !== User.role.ADMIN) {
+					if (role !== User.role.ADMIN) {
 						// The describe block is used to group related tests to a specific role's scope.
 						// This is important since the beforeEach/afterEach blocks should login/logout only
 						// for the current test's role instead of every role.
@@ -239,9 +239,9 @@ mocha.describe('groups API', () => {
 				});
 			});
 			mocha.describe('Non-Admin roles', () => {
-				for (const role of Object.keys(User.role)) {
+				for (const role of Object.values(User.role)) {
 					// Response status code should be 403 if improper role.
-					if (User.role[role] !== User.role.ADMIN) {
+					if (role !== User.role.ADMIN) {
 						let token;
 						mocha.describe(`${role} role`, () => {
 							mocha.beforeEach(async () => {

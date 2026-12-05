@@ -40,7 +40,7 @@ async function getTokenForUser(user) {
 async function createUserWithRole(role, conn) {
     const password = `${role}password`;
     const user = new User(
-        undefined, `${role}user`, bcrypt.hashSync(password, 10), User.role[role]
+        undefined, `${role}user`, bcrypt.hashSync(password, 10), role
     );
     await user.insert(conn);
     user.password = password;

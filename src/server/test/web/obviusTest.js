@@ -39,7 +39,7 @@ mocha.describe('Obvius API', () => {
 			});
 			mocha.it('should accept requests from Obvius users', async () => {
 				const conn = testDB.getConnection();
-				const obviusUser = await createUserWithRole('OBVIUS', conn);
+				const obviusUser = await createUserWithRole('obvius', conn);
 				const res = await chai.request(app).post('/api/obvius').send({ username: obviusUser.username, password: obviusUser.password });
 				expect(res).to.have.status(HTTP_CODES.NOT_ACCEPTABLE); // this passes role verification but fails due to improper input
 				// test here for backwards compatibility using email parameter
@@ -48,8 +48,8 @@ mocha.describe('Obvius API', () => {
 			});
 		})
 		mocha.describe('unauthorized roles:', async () => {
-			for (const role in User.role) {
-				if (User.role[role] !== User.role.ADMIN && User.role[role] !== User.role.OBVIUS) {
+			for (const role of Object.values(User.role)) {
+				if (role !== User.role.ADMIN && role !== User.role.OBVIUS) {
 					mocha.it(`should reject requests from ${role}`, async () => {
 						const conn = testDB.getConnection();
 						const unauthorizedUser = await createUserWithRole(role, conn);
@@ -69,9 +69,10 @@ mocha.describe('Obvius API', () => {
 			}
 		});
 		mocha.describe('obvius request modes', async () => {
-			let conn;
+			let conn, obviusUser;
 			mocha.beforeEach(async () => {
 				conn = testDB.getConnection();
+				obviusUser = await createUserWithRole('obvius', conn);
 				// The kWh unit is not used in all tests but easier to just put in.
 				const unitData = [
 					{
@@ -89,7 +90,6 @@ mocha.describe('Obvius API', () => {
 				await insertUnits(unitData, false, conn);
 			});
 			mocha.it('should reject requests without a mode', async () => {
-				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const res = await chai.request(app).post('/api/obvius').send({ username: obviusUser.username, password: obviusUser.password });
 				//should respond with 406, not acceptable
 				expect(res).to.have.status(HTTP_CODES.NOT_ACCEPTABLE);
@@ -97,7 +97,6 @@ mocha.describe('Obvius API', () => {
 				expect(res.text).equals(`<pre>\nRequest must include mode parameter.\n</pre>\n`);
 			});
 			mocha.it('should accept status requests', async () => {
-				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const requestMode = 'STATUS';
 				const res = await chai.request(app).post('/api/obvius').send({ username: obviusUser.username, password: obviusUser.password, mode: requestMode });
 				//should respond with 200, success
@@ -106,7 +105,6 @@ mocha.describe('Obvius API', () => {
 				expect(res.text).equals("<pre>\nSUCCESS\n</pre>\n");
 			});
 			mocha.it('should accept valid logfile uploads', async () => {
-				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const logfileRequestMode = 'LOGFILEUPLOAD';
 
 				// Adapted from ../obvius/README.md
@@ -127,7 +125,6 @@ mocha.describe('Obvius API', () => {
 
 			});
 			mocha.it('should accept valid config file uploads', async () => {
-				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const requestMode = 'CONFIGFILEUPLOAD';
 
 				// Adapted from ../obvius/README.md
@@ -148,7 +145,6 @@ mocha.describe('Obvius API', () => {
 				expect(res.text).equals("<pre>\nSUCCESS\nAcquired config log with (pseudo)filename mb-001-mb-1234.ini.</pre>\n");
 			});
 			mocha.it('should return accurate config file manifests', async () => {
-				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const uploadRequestMode = 'CONFIGFILEUPLOAD';
 				const manifestRequestMode = 'CONFIGFILEMANIFEST';
 				const serialStart = 'mb-';

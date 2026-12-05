@@ -157,8 +157,8 @@ mocha.describe('meters API', () => {
 	});
 
 	mocha.describe('Admin & CSV roles:', () => {
-		for (const role in User.role) {
-			if (User.role[role] == User.role.ADMIN || User.role[role] == User.role.CSV) {
+		for (const role of Object.values(User.role)) {
+			if (role == User.role.ADMIN || role == User.role.CSV) {
 				let token;
 				// The describe block is used to group related tests to a specific role's scope.
 				// This is important since the beforeEach/afterEach blocks should login/logout only
@@ -209,8 +209,8 @@ mocha.describe('meters API', () => {
 	});
 
 	mocha.describe('Export role & Obvius role:', () => {
-		for (const role in User.role) {
-			if (User.role[role] !== User.role.ADMIN && User.role[role] !== User.role.CSV) {
+		for (const role of Object.values(User.role)) {
+			if (role !== User.role.ADMIN && role !== User.role.CSV) {
 				let token;
 				mocha.describe(`${role} role`, () => {
 					mocha.beforeEach(async () => {

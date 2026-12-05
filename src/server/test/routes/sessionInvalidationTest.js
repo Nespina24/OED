@@ -134,7 +134,7 @@ mocha.describe('Session Invalidation Security', () => {
 
 		mocha.beforeEach(async () => {
 			const conn = testDB.getConnection();
-			csvUser = await createUserWithRole('CSV', conn);
+			csvUser = await createUserWithRole('csv', conn);
 		});
 
 		mocha.it('should invalidate token for a CSV user', async () => {

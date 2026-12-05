@@ -286,10 +286,10 @@ mocha.describe('Readings Route Parameter Validation', () => {
 
 			const cases = [
 				{ label: 'unauthenticated users', role: null, expectedStatus: HTTP_CODES.OK },
-				{ label: 'CSV users', role: 'CSV', expectedStatus: HTTP_CODES.OK },
-				{ label: 'OBVIUS users', role: 'OBVIUS', expectedStatus: HTTP_CODES.OK },
-				{ label: 'EXPORT users', role: 'EXPORT', expectedStatus: HTTP_CODES.OK },
-				{ label: 'ADMIN users', role: 'ADMIN', expectedStatus: HTTP_CODES.OK }
+				{ label: 'CSV users', role: 'csv', expectedStatus: HTTP_CODES.OK },
+				{ label: 'OBVIUS users', role: 'obvius', expectedStatus: HTTP_CODES.OK },
+				{ label: 'EXPORT users', role: 'export', expectedStatus: HTTP_CODES.OK },
+				{ label: 'ADMIN users', role: 'admin', expectedStatus: HTTP_CODES.OK }
 			];
 
 			for (const testCase of cases) {
@@ -307,10 +307,10 @@ mocha.describe('Readings Route Parameter Validation', () => {
 
 			const cases = [
 				{ label: 'unauthenticated users', role: null, expectedStatus: HTTP_CODES.FORBIDDEN },
-				{ label: 'CSV users', role: 'CSV', expectedStatus: HTTP_CODES.FORBIDDEN },
-				{ label: 'OBVIUS users', role: 'OBVIUS', expectedStatus: HTTP_CODES.FORBIDDEN },
-				{ label: 'EXPORT users', role: 'EXPORT', expectedStatus: HTTP_CODES.OK },
-				{ label: 'ADMIN users', role: 'ADMIN', expectedStatus: HTTP_CODES.OK }
+				{ label: 'CSV users', role: 'csv', expectedStatus: HTTP_CODES.FORBIDDEN },
+				{ label: 'OBVIUS users', role: 'obvius', expectedStatus: HTTP_CODES.FORBIDDEN },
+				{ label: 'EXPORT users', role: 'export', expectedStatus: HTTP_CODES.OK },
+				{ label: 'ADMIN users', role: 'admin', expectedStatus: HTTP_CODES.OK }
 			];
 
 			for (const testCase of cases) {
@@ -405,7 +405,7 @@ mocha.describe('Readings Route Parameter Validation', () => {
 				// one below), which would delete a user created by a one-time before() before its
 				// test ran.
 				mocha.beforeEach(async () => {
-					token = await getTokenForRole('ADMIN', testDB.getConnection());
+					token = await getTokenForRole('admin', testDB.getConnection());
 				});
 
 				mocha.afterEach(async () => {
@@ -426,7 +426,7 @@ mocha.describe('Readings Route Parameter Validation', () => {
 				let token;
 
 				mocha.beforeEach(async () => {
-					token = await getTokenForRole('CSV', testDB.getConnection());
+					token = await getTokenForRole('csv', testDB.getConnection());
 				});
 
 				mocha.afterEach(async () => {
@@ -485,7 +485,7 @@ mocha.describe('Readings Route Parameter Validation', () => {
 				// one below), which would delete a user created by a one-time before() before its
 				// test ran.
 				mocha.beforeEach(async () => {
-					token = await getTokenForRole('ADMIN', testDB.getConnection());
+					token = await getTokenForRole('admin', testDB.getConnection());
 				});
 
 				mocha.afterEach(async () => {
@@ -506,7 +506,7 @@ mocha.describe('Readings Route Parameter Validation', () => {
 				let token;
 
 				mocha.beforeEach(async () => {
-					token = await getTokenForRole('CSV', testDB.getConnection());
+					token = await getTokenForRole('csv', testDB.getConnection());
 				});
 
 				mocha.afterEach(async () => {

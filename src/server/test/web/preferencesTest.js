@@ -45,8 +45,8 @@ mocha.describe('preferences API', () => {
 			});
 
 			mocha.describe('Non-Admin roles: ', () => {
-				for (const role in User.role) {
-					if (User.role[role] !== User.role.ADMIN) {
+				for (const role of Object.values(User.role)) {
+					if (role !== User.role.ADMIN) {
 						let token;
 						// The describe block is used to group related tests to a specific role's scope.
 						// This is important since the beforeEach/afterEach blocks should login/logout only

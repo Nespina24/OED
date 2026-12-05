@@ -30,7 +30,7 @@ mocha.describe('Users API', () => {
 
 		mocha.it('retrieves users', async () => {
 			// Add csv user to DB
-			await createUserWithRole('CSV', conn);
+			await createUserWithRole(User.role.CSV, conn);
 			const res = await chai.request(app).get('/api/users').set('token', token);
 			// Check if csv user was successfully added to the DB and retrieved
 			expect(res).to.have.status(HTTP_CODES.OK);
@@ -58,9 +58,9 @@ mocha.describe('Users API', () => {
 			expect(users).to.have.lengthOf(1);
 		});
 		mocha.it('update role', async () => {
-			const csv = await createUserWithRole('CSV', conn);
+			const csv = await createUserWithRole(User.role.CSV, conn);
 			const csvUser = await User.getByUsername(csv.username, conn);
-			const obvius = await createUserWithRole('OBVIUS', conn);
+			const obvius = await createUserWithRole(User.role.OBVIUS, conn);
 			const obviusUser = await User.getByUsername(obvius.username, conn);
 			const retrievedTestUser = await User.getByUsername(testUser.username, conn);
 
@@ -85,7 +85,7 @@ mocha.describe('Users API', () => {
 			expect(modifiedObvius.role).to.equal(User.role.CSV);
 		});
 		mocha.it('deletes a user', async () => {
-			const csv = await createUserWithRole('CSV', conn);
+			const csv = await createUserWithRole(User.role.CSV, conn);
 			const dbUser = await User.getByUsername(csv.username, conn);
 			expect(dbUser.username).to.equal(csv.username);
 			const res = await chai.request(app).post('/api/users/delete').set('token', token).send({ username: csv.username });
@@ -95,8 +95,8 @@ mocha.describe('Users API', () => {
 	});
 
 	mocha.describe('Non-Admin role:', () => {
-		for (const role in User.role) {
-			if (User.role[role] !== User.role.ADMIN) {
+		for (const role of Object.values(User.role)) {
+			if (role !== User.role.ADMIN) {
 				let token;
 				// The describe block is used to group related tests to a specific role's scope.
 				// This is important since the beforeEach/afterEach blocks should login/logout only
