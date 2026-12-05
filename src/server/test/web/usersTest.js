@@ -8,7 +8,6 @@
 const { chai, mocha, expect } = require('../common');
 const { app, testUser, testDB, recreateDB } = require('../commonTestDB');
 const User = require('../../models/User');
-const bcrypt = require('bcryptjs');
 const { HTTP_CODES } = require('../../util/httpCodes');
 const { getTokenForUser, createUserWithRole, getTokenForRole, logoutWithToken } = require('../util/accessHelpers');
 
@@ -52,7 +51,6 @@ mocha.describe('Users API', () => {
 			expect(dbUser.role).to.equal(user.role);
 		});
 		mocha.it('rejects invalid user creation', async () => {
-			const conn = testDB.getConnection();
 			const user = { username: 'a@ex.com', password: 'abcdefg' };
 			const res = await chai.request(app).post('/api/users/create').set('token', token).send(user);
 			expect(res).to.have.status(HTTP_CODES.BAD_REQUEST);
@@ -60,7 +58,6 @@ mocha.describe('Users API', () => {
 			expect(users).to.have.lengthOf(1);
 		});
 		mocha.it('update role', async () => {
-			const conn = testDB.getConnection();
 			const csv = await createUserWithRole('CSV', conn);
 			const csvUser = await User.getByUsername(csv.username, conn);
 			const obvius = await createUserWithRole('OBVIUS', conn);
@@ -88,7 +85,6 @@ mocha.describe('Users API', () => {
 			expect(modifiedObvius.role).to.equal(User.role.CSV);
 		});
 		mocha.it('deletes a user', async () => {
-			const conn = testDB.getConnection();
 			const csv = await createUserWithRole('CSV', conn);
 			const dbUser = await User.getByUsername(csv.username, conn);
 			expect(dbUser.username).to.equal(csv.username);
