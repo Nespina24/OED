@@ -171,9 +171,7 @@ mocha.describe('meters API', () => {
 					});
 					mocha.afterEach(async () => {
 						// logout
-						if (token) {
-							await logoutWithToken(token);
-						}
+						await logoutWithToken(token);
 					});
 
 					mocha.it(`should return all meters for ${role}`, async () => {
@@ -222,9 +220,7 @@ mocha.describe('meters API', () => {
 					});
 					mocha.afterEach(async () => {
 						// logout
-						if (token) {
-							await logoutWithToken(token);
-						}
+						await logoutWithToken(token);
 					});
 
 					mocha.it('should only return visible data', async () => {

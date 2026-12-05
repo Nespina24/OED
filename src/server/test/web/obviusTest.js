@@ -69,8 +69,9 @@ mocha.describe('Obvius API', () => {
 			}
 		});
 		mocha.describe('obvius request modes', async () => {
+			let conn;
 			mocha.beforeEach(async () => {
-				const conn = testDB.getConnection();
+				conn = testDB.getConnection();
 				// The kWh unit is not used in all tests but easier to just put in.
 				const unitData = [
 					{
@@ -88,7 +89,6 @@ mocha.describe('Obvius API', () => {
 				await insertUnits(unitData, false, conn);
 			});
 			mocha.it('should reject requests without a mode', async () => {
-				const conn = testDB.getConnection();
 				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const res = await chai.request(app).post('/api/obvius').send({ username: obviusUser.username, password: obviusUser.password });
 				//should respond with 406, not acceptable
@@ -97,7 +97,6 @@ mocha.describe('Obvius API', () => {
 				expect(res.text).equals(`<pre>\nRequest must include mode parameter.\n</pre>\n`);
 			});
 			mocha.it('should accept status requests', async () => {
-				const conn = testDB.getConnection();
 				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const requestMode = 'STATUS';
 				const res = await chai.request(app).post('/api/obvius').send({ username: obviusUser.username, password: obviusUser.password, mode: requestMode });
@@ -107,7 +106,6 @@ mocha.describe('Obvius API', () => {
 				expect(res.text).equals("<pre>\nSUCCESS\n</pre>\n");
 			});
 			mocha.it('should accept valid logfile uploads', async () => {
-				const conn = testDB.getConnection();
 				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const logfileRequestMode = 'LOGFILEUPLOAD';
 
@@ -129,7 +127,6 @@ mocha.describe('Obvius API', () => {
 
 			});
 			mocha.it('should accept valid config file uploads', async () => {
-				const conn = testDB.getConnection();
 				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const requestMode = 'CONFIGFILEUPLOAD';
 
@@ -151,7 +148,6 @@ mocha.describe('Obvius API', () => {
 				expect(res.text).equals("<pre>\nSUCCESS\nAcquired config log with (pseudo)filename mb-001-mb-1234.ini.</pre>\n");
 			});
 			mocha.it('should return accurate config file manifests', async () => {
-				const conn = testDB.getConnection();
 				const obviusUser = await createUserWithRole('OBVIUS', conn);
 				const uploadRequestMode = 'CONFIGFILEUPLOAD';
 				const manifestRequestMode = 'CONFIGFILEMANIFEST';

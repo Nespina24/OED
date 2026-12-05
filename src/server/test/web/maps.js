@@ -83,9 +83,7 @@ mocha.describe('maps API', () => {
 		});
 		mocha.afterEach(async () => {
 			// logout
-			if (token) {
-				await logoutWithToken(token);
-			}
+			await logoutWithToken(token);
 		});
 
 		mocha.it('returns all maps', async () => {
@@ -120,9 +118,7 @@ mocha.describe('maps API', () => {
 					});
 					mocha.afterEach(async () => {
 						// logout
-						if (token) {
-							await logoutWithToken(token);
-						}
+						await logoutWithToken(token);
 					});
 
 					mocha.it(`should reject requests from ${role} to create maps`, async () => {

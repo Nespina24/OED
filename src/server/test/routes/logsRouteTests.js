@@ -25,9 +25,8 @@ mocha.describe('Log Routes', () => {
 	});
 	mocha.afterEach(async () => {
 		// Logout after all tests are done
-		if (token) {
-			await logoutWithToken(token);
-		}
+		await logoutWithToken(token);
+
 		// Reset after tests done.
 		log.logToDb = currentLogToDb;
 	});

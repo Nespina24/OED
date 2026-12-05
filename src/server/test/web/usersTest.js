@@ -14,7 +14,7 @@ const { getTokenForUser, createUserWithRole, getTokenForRole, logoutWithToken } 
 
 mocha.describe('Users API', () => {
 	mocha.describe('Admin role', () => {
-		let token;
+		let token, conn;
 		mocha.beforeEach(async () => {
 			// This .before happens before the one in common.js. If the DB is not in a normal
 			// state at the end of previous test then the user does not exist and the token
@@ -23,19 +23,19 @@ mocha.describe('Users API', () => {
 			// .before finishes.
 			await recreateDB();
 			token = await getTokenForUser(testUser);
+			conn = testDB.getConnection();
 		});
 		mocha.afterEach(async () => {
-			if (token) {
-				await logoutWithToken(token);
-			}
+			await logoutWithToken(token);
 		});
 
 		mocha.it('retrieves users', async () => {
-			const conn = testDB.getConnection();
-			const csv = await createUserWithRole('CSV', conn); // add csv user to DB
+			// Add csv user to DB
+			await createUserWithRole('CSV', conn);
 			const res = await chai.request(app).get('/api/users').set('token', token);
+			// Check if csv user was successfully added to the DB and retrieved
 			expect(res).to.have.status(HTTP_CODES.OK);
-			expect(res.body).to.have.lengthOf(2); // Check if csv user was successfully added to the DB and retrieved
+			expect(res.body).to.have.lengthOf(2);
 		});
 		mocha.it('successfully creates a user', async () => {
 			// I cannot show the issue and it may be related to something else that was fixed
@@ -45,7 +45,6 @@ mocha.describe('Users API', () => {
 			// correct DB without this but it is unknown.
 			// Note later testing found the issue was somewhere else but leaving this to be sure
 			// and to remind me about this since it took up too much of my life.
-			const conn = testDB.getConnection();
 			const user = { username: 'a@ex.com', password: 'abcdefgh', role: User.role.CSV, note: 'test note' };
 			const res = await chai.request(app).post('/api/users/create').set('token', token).send(user);
 			expect(res).to.have.status(HTTP_CODES.OK);
@@ -114,9 +113,7 @@ mocha.describe('Users API', () => {
 					});
 					mocha.afterEach(async () => {
 						// logout
-						if (token) {
-							await logoutWithToken(token);
-						}
+						await logoutWithToken(token);
 					});
 
 					mocha.it(`should reject requests from ${role} to retrieve users`, async () => {

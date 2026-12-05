@@ -33,9 +33,7 @@ mocha.describe('preferences API', () => {
 				});
 				mocha.afterEach(async () => {
 					// logout
-					if (token) {
-						await logoutWithToken(token);
-					}
+					await logoutWithToken(token);
 				});
 
 				mocha.it('should accept requests from Admin role', async () => {
@@ -61,9 +59,7 @@ mocha.describe('preferences API', () => {
 							});
 							mocha.afterEach(async () => {
 								// logout
-								if (token) {
-									await logoutWithToken(token);
-								}
+								await logoutWithToken(token);
 							});
 
 							mocha.it(`should reject requests from ${role}`, async () => {

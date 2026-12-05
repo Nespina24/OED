@@ -16,9 +16,7 @@ mocha.describe('Units Route', () => {
 	});
 	mocha.afterEach(async () => {
 		// logout
-		if (token) {
-			await logoutWithToken(token);
-		}
+		await logoutWithToken(token);
 	});
 
 	mocha.describe('Edit endpoint', () => {

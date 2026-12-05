@@ -64,11 +64,13 @@ async function getTokenForRole(role, conn) {
  * @param {string} token The auth token of the user to log out.
  */
 async function logoutWithToken(token) {
-    const res = await chai.request(app)
-        .post('/api/loginLogout/logout')
-        .send({ token });
-    expect(res).to.have.status(HTTP_CODES.OK);
-    expect(res.body).to.have.property('success', true);
+    if (token) {
+        const res = await chai.request(app)
+            .post('/api/loginLogout/logout')
+            .send({ token });
+        expect(res).to.have.status(HTTP_CODES.OK);
+        expect(res.body).to.have.property('success', true);
+    }
 }
 
 module.exports = { getTokenForUser, createUserWithRole, getTokenForRole, logoutWithToken };

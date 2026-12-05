@@ -105,9 +105,7 @@ mocha.describe('groups API', () => {
 				});
 				mocha.afterEach(async () => {
 					// logout
-					if (token) {
-						await logoutWithToken(token);
-					}
+					await logoutWithToken(token);
 				});
 
 				mocha.it('rejects all requests with an invalid token with 401', async () => {
@@ -160,9 +158,7 @@ mocha.describe('groups API', () => {
 							});
 							mocha.afterEach(async () => {
 								// logout
-								if (token) {
-									await logoutWithToken(token);
-								}
+								await logoutWithToken(token);
 							});
 
 							mocha.it(`should reject requests from ${role}`, async () => {
@@ -184,9 +180,7 @@ mocha.describe('groups API', () => {
 				});
 				mocha.afterEach(async () => {
 					// logout
-					if (token) {
-						await logoutWithToken(token);
-					}
+					await logoutWithToken(token);
 				});
 
 				mocha.it('rejects all requests with an invalid token with 401', async () => {
@@ -257,9 +251,7 @@ mocha.describe('groups API', () => {
 							});
 							mocha.afterEach(async () => {
 								// logout
-								if (token) {
-									await logoutWithToken(token);
-								}
+								await logoutWithToken(token);
 							});
 
 							mocha.it(`should reject requests from ${role}`, async () => {

@@ -275,9 +275,7 @@ mocha.describe('Readings Route Parameter Validation', () => {
 				const res = await req;
 				expect(res).to.have.status(expectedStatus);
 			} finally {
-				if (token) {
-					await logoutWithToken(token);
-				}
+				await logoutWithToken(token);
 			}
 		}
 		mocha.describe('Estimated File Size is within File Size Limit', () => {

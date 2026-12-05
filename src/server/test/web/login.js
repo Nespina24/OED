@@ -15,9 +15,8 @@ mocha.describe('login API', () => {
 	mocha.it('returns JWT for a successful login attempt', async () => {
 		let token = await getTokenForUser(testUser);
 
-		if (token) {
-			await logoutWithToken(token);
-		}
+		// Logout to clean up the token
+		await logoutWithToken(token);
 	});
 	mocha.it('returns 401 for a wrong password', async () => {
 		const res = await chai.request(app).post('/api/loginLogout/login')
@@ -41,8 +40,6 @@ mocha.describe('verification API', () => {
 			.send({ token: token });
 		expect(res2).to.have.status(HTTP_CODES.OK);
 
-		if (token) {
-			await logoutWithToken(token);
-		}
+		await logoutWithToken(token);
 	});
 });
