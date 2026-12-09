@@ -1,17 +1,20 @@
-const { chai, mocha, expect, app, testDB } = require('../common');
+const { chai, mocha, expect } = require('../common');
+const { app, testDB } = require('../commonTestDB');
 const fs = require('fs');
 const assert = require('assert');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { HTTP_CODES } = require('../../util/httpCodes');
 const User = require('../../models/User');
-const bcrypt = require('bcryptjs');
+const { createUserWithRole, getTokenForRole, logoutWithToken } = require('../util/accessHelpers');
+
 const sharedBody = { message: 'test' };
 const sharedQuery = {
 	logLimit: 10,
 	timeInterval: 'LAST_24_HOURS',
 	logTypes: 'info',
 };
-const raw = fs.readFileSync('src/server/test/routes/routes.json', 'utf8');
+const raw = fs.readFileSync(path.resolve(__dirname, 'routes.json'), 'utf8');
 const routeData = JSON.parse(raw);
 const ROUTES_DIR = path.resolve(__dirname, '../../routes');
 
@@ -21,22 +24,23 @@ routes can each user access. The routes.json file holds all of the routes along 
 of authentication they have */
 
 mocha.describe('Testing User Routes', () => {
-	/*right here will be a router validation check to make sure every route is actually being 
-	included in the test */
 	mocha.describe('Check to make sure all routes have been included', () => {
 		mocha.it('all routes in routes.json exist in the codebase', () => {
-			const expectedLocal = loadExpectedLocalPaths();      // routes derived from routes.json 
-			const actualLocal = findActualLocalPathsViaGrep();   // routes found in src/server/routes
-			
-			//set that holds routes in routes.json that are missing in the routes files
+
+			// routes derived from routes.json 
+			const expectedLocal = loadExpectedLocalPaths();
+			// routes found in src/server/routes
+			const actualLocal = findActualLocalPathsViaGrep();
+
+			// set that holds routes in routes.json that are missing in the routes files
 			const missing = [...expectedLocal].filter((p) => !actualLocal.has(p));
-			//set that holds routes found in routes files that are not in route.json 
+			// set that holds routes found in routes files that are not in route.json 
 			const unexpected = [...actualLocal].filter((p) => !expectedLocal.has(p));
 
 			if (missing.length || unexpected.length) {
 				missing.sort();
 				unexpected.sort();
-				//assertion error message on the test failing
+				// assertion error message on the test failing
 				assert.fail(
 					[
 						'',
@@ -52,24 +56,20 @@ mocha.describe('Testing User Routes', () => {
 		});
 	});
 
-	//ADMIN USER TESTS
+	// ADMIN USER TESTS
 	mocha.describe('ADMIN USER', () => {
-		//token value made outside of all test so it can be resued after being defined
 		let token;
-		//log in admin user and get token before each test
+		// log in admin user and get token before each test
 		mocha.beforeEach('admin user logs in', async () => {
-			const conn = testDB.getConnection();
-			const user = await TestUsers.admin();
-			await user.insert(conn);
-			const res = await chai.request(app).post('/api/login').send({
-				username: user.username,
-				password: TestUsers.adminPassword,
-			});
-			token = res.body.token;
+			token = await getTokenForRole(User.role.ADMIN, testDB.getConnection());
 		});
-		//testing all of the admin auth routes against the admin user
+		mocha.afterEach('admin user logs out', async () => {
+			await logoutWithToken(token);
+		});
+
+		// testing all of the admin auth routes against the admin user
 		mocha.describe('Admin Auth GET + POST Routes', () => {
-			//GET routes
+			// GET routes
 			routeData.admin.GET.forEach((route) => {
 				mocha.it(`GET ${route} - should allow admin`, async () => {
 					const url = resolveParams(route);
@@ -79,26 +79,26 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					//status code 400, 202, or 200 is considered a pass an a route was accessed
-					expect(res.status).to.be.oneOf([400, 202, 200]);
+					// status code 400, 202, or 200 is considered a pass and a route was accessed
+					expect(res.status).to.be.oneOf([HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED, HTTP_CODES.OK]);
 				});
 			});
-			//POST routes
+			// POST routes
 			routeData.admin.POST.forEach((route) => {
 				mocha.it(`POST ${route} - should allow admin`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//status code 400,202,or 200 is considered a pass an a route was accessed
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					// status code 400, 202, or 200 is considered a pass and a route was accessed
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 
-		//test all routes that have optional auth
+		// test all routes that have optional auth
 		mocha.describe('Optional Auth GET Routes', () => {
 			routeData.Optional.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow admin', async () => {
+				mocha.it(`GET ${route} - should allow admin`, async () => {
 					const url = resolveParams(route);
 					const req = chai
 						.request(app)
@@ -106,68 +106,64 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([400, 202, 200, 500]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED, HTTP_CODES.OK, HTTP_CODES.INTERNAL_SERVER_ERROR]);
 				});
 			});
 		});
-		//test the login route
+		// test the login route
 		mocha.describe('User Auth POST Routes', () => {
 			routeData.User.POST.forEach((route) => {
-				mocha.it('POST ' + route + ' - should allow admin', async () => {
+				mocha.it(`POST ${route} - should allow admin`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//should always pass with either 200 or 202 (shows 400 most likely because user is logged in
-					//before it is tested)
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					// should always pass with either 200 or 202 (shows 400 most likely because user is logged in
+					// before it is tested)
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
-		//Test the obvius route
+		// test the obvius route
 		mocha.describe('Obvius Auth ALL Route', () => {
-			//obvius route is listed as router.all but is a POST route
+			// obvius route is listed as router.all but is a POST route
 			routeData.Obvius.ALL.forEach((route) => {
-				mocha.it('ALL' + route + ' - should allow admin', async () => {
+				mocha.it(`ALL ${route} - should allow admin`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([406, 400, 202]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.NOT_ACCEPTABLE, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 
-		//This is for any routes that do not have any auth middleware
+		// this is for any routes that do not have any auth middleware
 		mocha.describe('Unauthenticated User GET + POST Routes', () => {
 			routeData.UnauthenticatedUser.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow admin', async () => {
+				mocha.it(`GET ${route} - should allow admin`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).get(url).set('token', token);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 	});
-	//EXPORT USER TEST
+	// EXPORT USER TEST
 	mocha.describe('EXPORT USER', () => {
-		//create a new token variable for seperate user
+		// create a new token variable for separate user
 		let token;
-		//log in as user
+		// log in as user
 		mocha.beforeEach('export user logs in', async () => {
-			const conn = testDB.getConnection();
-			const user = await TestUsers.export();
-			await user.insert(conn);
-			const res = await chai.request(app).post('/api/login').send({
-				username: user.username,
-				password: TestUsers.exportPassword,
-			});
-			token = res.body.token;
+			token = await getTokenForRole(User.role.EXPORT, testDB.getConnection());
+		});
+		mocha.afterEach('export user logs out', async () => {
+			await logoutWithToken(token);
 		});
 
-		//test an export user against admin routes
+		// test an export user against admin routes
 		mocha.describe('Admin Auth GET + POST Routes', () => {
 			routeData.admin.GET.forEach((route) => {
-				mocha.it(`GET ${route} - shouldnt allow export`, async () => {
+				mocha.it(`GET ${route} - should not allow export`, async () => {
 					const url = resolveParams(route);
 					const req = chai
 						.request(app)
@@ -175,25 +171,25 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					//status code of all these routes should be either a 401 or 403
-					expect(res.status).to.be.oneOf([401, 403]);
+					// status code of all these routes should be either a 401 or 403
+					expect(res.status).to.be.oneOf([HTTP_CODES.UNAUTHORIZED, HTTP_CODES.FORBIDDEN]);
 				});
 			});
 
 			routeData.admin.POST.forEach((route) => {
-				mocha.it('POST ' + route + ' - shouldnt allow export', async () => {
+				mocha.it(`POST ${route} - should not allow export`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//status code of all these routes should be either a 401 or 403
-					expect(res.status).to.be.oneOf([403, 401]);
+					// status code of all these routes should be either a 401 or 403
+					expect(res.status).to.be.oneOf([HTTP_CODES.FORBIDDEN, HTTP_CODES.UNAUTHORIZED]);
 				});
 			});
 		});
-		//test export user against the optional auth routes
+		// test export user against the optional auth routes
 		mocha.describe('Optional Auth Routes', () => {
 			routeData.Optional.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow export', async () => {
+				mocha.it(`GET ${route} - should allow export`, async () => {
 					const url = resolveParams(route);
 					const req = chai
 						.request(app)
@@ -201,70 +197,68 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					//status code 400, 202, 200, and 500 signifies access
-					expect(res.status).to.be.oneOf([400, 202, 200, 500]);
+					// status code 400, 202, 200, and 500 signifies access
+					expect(res.status).to.be.oneOf([HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED, HTTP_CODES.OK, HTTP_CODES.INTERNAL_SERVER_ERROR]);
 				});
 			});
 		});
-		//test export uaer against user route (just login - this should pass for every user that is given a role)
+		// test export user against user route (just login - this should pass for every user that is given a role)
 		mocha.describe('User Auth POST Routes', () => {
 			routeData.User.POST.forEach((route) => {
-				mocha.it('POST ' + route + ' - should allow export', async () => {
+				mocha.it(`POST ${route} - should allow export`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//should always pass with either 200 or 202 (shows 400 most likely because user is logged in
-					//before it is tested)
-					expect(res.status).to.be.oneOf([400, 200, 202]);
+					// should always pass with either 200 or 202 (shows 400 most likely because user is logged in
+					// before it is tested)
+					expect(res.status).to.be.oneOf([HTTP_CODES.BAD_REQUEST, HTTP_CODES.OK, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 
-		//test obvius user route
+		// test obvius user route
 		mocha.describe('Obvius Auth ALL Route', () => {
 			routeData.Obvius.ALL.forEach((route) => {
-				mocha.it('ALL ' + route + ' - should allow export', async () => {
+				mocha.it(`ALL ${route} - should allow export`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//should aways pass with a 406
-					expect(res.status).to.be.oneOf([406]);
+					// should always pass with a 406
+					expect(res.status).to.be.oneOf([HTTP_CODES.NOT_ACCEPTABLE]);
 				});
 			});
 		});
 
-		//testing unauthenticated user routes
+		// testing unauthenticated user routes
 		mocha.describe('Unauthenticated User GET Routes', () => {
 			routeData.UnauthenticatedUser.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow export', async () => {
+				mocha.it(`GET ${route} - should allow export`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).get(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//should all pass with a 200, 400, or 202x
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					// should all pass with a 200, 400, or 202
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 	});
+
 	//OBVIUS USER TESTS
 	mocha.describe('OBVIUS USER', () => {
-		//new token variable created for this series of tests
 		let token;
-		//log in as obvius user before each route
+		// log in as obvius user before each route
 		mocha.beforeEach('obvius user logs in', async () => {
-			const conn = testDB.getConnection();
-			const user = await TestUsers.obvius();
-			await user.insert(conn);
-			const res = await chai.request(app).post('/api/login').send({
-				username: user.username,
-				password: TestUsers.obviusPassword,
-			});
-			token = res.body.token;
+			token = await getTokenForRole(User.role.OBVIUS, testDB.getConnection());
 		});
-		//obvius user against admin auth routes
+		mocha.afterEach('obvius user logs out', async () => {
+			await logoutWithToken(token);
+		});
+
+
+		// obvius user against admin auth routes
 		mocha.describe('Admin Auth GET + POST Routes', () => {
 			routeData.admin.GET.forEach((route) => {
-				mocha.it(`GET ${route} - shouldnt allow obvius`, async () => {
+				mocha.it(`GET ${route} - should not allow obvius`, async () => {
 					const url = resolveParams(route);
 					const req = chai
 						.request(app)
@@ -272,24 +266,24 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					//user should be forbiden access with either a 401 or 403
-					expect(res.status).to.be.oneOf([401, 403]);
+					// user should be forbidden access with either a 401 or 403
+					expect(res.status).to.be.oneOf([HTTP_CODES.UNAUTHORIZED, HTTP_CODES.FORBIDDEN]);
 				});
 			});
 
 			routeData.admin.POST.forEach((route) => {
-				mocha.it(`POST ${route} - shouldnt allow obvius`, async () => {
+				mocha.it(`POST ${route} - should not allow obvius`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([403, 401]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.FORBIDDEN, HTTP_CODES.UNAUTHORIZED]);
 				});
 			});
 		});
-		//test for optional auth routes
+		// test for optional auth routes
 		mocha.describe('Optional Auth GET Routes', () => {
 			routeData.Optional.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow obvius', async () => {
+				mocha.it(`GET ${route} - should allow obvius`, async () => {
 					const url = resolveParams(route);
 					const req = chai
 						.request(app)
@@ -297,69 +291,66 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					//should pass with either a 400, 500, 202, and 200
-					expect(res.status).to.be.oneOf([400, 202, 200, 500]);
+					// should pass with either a 400, 500, 202, or 200
+					expect(res.status).to.be.oneOf([HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED, HTTP_CODES.OK, HTTP_CODES.INTERNAL_SERVER_ERROR]);
 				});
 			});
 		});
-		//login user route
+		// login user route
 		mocha.describe('User Auth POST Routes', () => {
 			routeData.User.POST.forEach((route) => {
-				mocha.it('POST ' + route + ' - should allow obvius', async () => {
+				mocha.it(`POST ${route} - should allow obvius`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//should pass with a 200, might return 400 because user in already logged before testing route
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					// should pass with a 200, might return 400 because user is already logged in before testing route
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 
-		//obvius route for obvius user
+		// obvius route for obvius user
 		mocha.describe('Obvius Auth ALL Route', () => {
 			routeData.Obvius.ALL.forEach((route) => {
-				mocha.it('ALL ' + route + ' - should allow obvius', async () => {
+				mocha.it(`ALL ${route} - should allow obvius`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//should pass with a 406, 400 or 200
-					expect(res.status).to.be.oneOf([406, 400, 202]);
+					// should pass with a 406, 400, or 200
+					expect(res.status).to.be.oneOf([HTTP_CODES.NOT_ACCEPTABLE, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 
-		//unauthenticed routes for obvius user
+		// unauthenticated routes for obvius user
 		mocha.describe('Unauthenticated User GET Routes', () => {
 			routeData.UnauthenticatedUser.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow obvius', async () => {
+				mocha.it(`GET ${route} - should allow obvius`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).get(url).set('token', token);
 					const res = await req.send(sharedBody);
-					//should pass with a 200, 400, or 202
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					// should pass with a 200, 400, or 202
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 	});
-	//CSV USER TESTS
+	// CSV USER TESTS
 	mocha.describe('CSV USER', () => {
-		//new token variablels for a seperate user
+		// new token variables for a separate user
 		let token;
-		//login iwht a new user for each route
+		// login with a new user for each route
 		mocha.beforeEach('csv user logs in', async () => {
-			const conn = testDB.getConnection();
-			const user = await TestUsers.csv();
-			await user.insert(conn);
-			const res = await chai.request(app).post('/api/login').send({
-				username: user.username,
-				password: TestUsers.csvPassword,
-			});
-			token = res.body.token;
+			token = await getTokenForRole(User.role.CSV, testDB.getConnection());
 		});
-		//csv user trying admin routes - should all forbid access with a 401 or 403
+		mocha.afterEach('csv user logs out', async () => {
+			await logoutWithToken(token);
+		});
+
+		// csv user trying admin routes - should all forbid access with a 401 or 403
 		mocha.describe('Admin Auth GET + POST Routes', () => {
 			routeData.admin.GET.forEach((route) => {
-				mocha.it(`GET ${route} - shouldnt allow csv`, async () => {
+				mocha.it(`GET ${route} - should not allow csv`, async () => {
 					const url = resolveParams(route);
 					const req = chai
 						.request(app)
@@ -367,24 +358,24 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([401, 403]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.UNAUTHORIZED, HTTP_CODES.FORBIDDEN]);
 				});
 			});
 
 			routeData.admin.POST.forEach((route) => {
-				mocha.it(`POST ${route} - shouldnt allow csv`, async () => {
+				mocha.it(`POST ${route} - should not allow csv`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([403, 401]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.FORBIDDEN, HTTP_CODES.UNAUTHORIZED]);
 				});
 			});
 		});
 
-		//csv user for optional auth routes
+		// csv user for optional auth routes
 		mocha.describe('Optional Auth GET Routes', () => {
 			routeData.Optional.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow csv', async () => {
+				mocha.it(`GET ${route} - should allow csv`, async () => {
 					const url = resolveParams(route);
 					const req = chai
 						.request(app)
@@ -392,91 +383,69 @@ mocha.describe('Testing User Routes', () => {
 						.set('token', token)
 						.query(sharedQuery);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([400, 202, 200, 500]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED, HTTP_CODES.OK, HTTP_CODES.INTERNAL_SERVER_ERROR]);
 				});
 			});
 		});
-		//user should login - will return a 400 because user is already logged in
+		// user should login - will return a 400 because user is already logged in
 		mocha.describe('User Auth POST Routes', () => {
 			routeData.User.POST.forEach((route) => {
-				mocha.it('POST ' + route + ' - should allow csv', async () => {
+				mocha.it(`POST ${route} - should allow csv`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
-		//s=csv user logged in with a 406
+		// csv user logged in with a 406
 		mocha.describe('Obvius Auth ALL Route', () => {
 			routeData.Obvius.ALL.forEach((route) => {
-				mocha.it('ALL ' + route + ' - should allow csv', async () => {
+				mocha.it(`ALL ${route} - should allow csv`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).post(url).set('token', token);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([406, 400, 202]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.NOT_ACCEPTABLE, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
-		//csv user tries unauthenticated route
+		// csv user tries unauthenticated route
 		mocha.describe('Unauthenticated User GET Routes', () => {
 			routeData.UnauthenticatedUser.GET.forEach((route) => {
-				mocha.it('GET ' + route + ' - should allow csv', async () => {
+				mocha.it(`GET ${route} - should allow csv`, async () => {
 					const url = resolveParams(route);
 					const req = chai.request(app).get(url).set('token', token);
 					const res = await req.send(sharedBody);
-					expect(res.status).to.be.oneOf([200, 400, 202]);
+					expect(res.status).to.be.oneOf([HTTP_CODES.OK, HTTP_CODES.BAD_REQUEST, HTTP_CODES.ACCEPTED]);
 				});
 			});
 		});
 	});
 });
-/*This class was made to to hold the user instances as objects - this was to create speration of credentials from the code so it
+
+/*This class was made to to hold the user instances as objects - this was to create separation of credentials from the code so it
 is easier to create, edit, and change*/
 class TestUsers {
-	static adminPassword = 'admin321#';
-	static csvPassword = 'csv4321#';
-	static exportPassword = 'export32';
-	static obviusPassword = 'obvius321#';
 
 	static async admin() {
-		return new User(
-			undefined,
-			'adminuser',
-			await bcrypt.hash(this.adminPassword, 10),
-			User.role.ADMIN,
-		);
+		return await createUserWithRole(User.role.ADMIN, testDB.getConnection());
 	}
 
 	static async csv() {
-		return new User(
-			undefined,
-			'acsvuser',
-			await bcrypt.hash(this.csvPassword, 10),
-			User.role.CSV,
+		return await createUserWithRole(User.role.CSV, testDB.getConnection()
 		);
 	}
 
 	static async export() {
-		return new User(
-			undefined,
-			'exportuser',
-			await bcrypt.hash(this.exportPassword, 10),
-			User.role.EXPORT,
-		);
+		return await createUserWithRole(User.role.EXPORT, testDB.getConnection());
 	}
 
 	static async obvius() {
-		return new User(
-			undefined,
-			'obviususer',
-			await bcrypt.hash(this.obviusPassword, 10),
-			User.role.OBVIUS,
-		);
+		return await createUserWithRole(User.role.OBVIUS, testDB.getConnection());
 	}
 }
 
-//the regex is giving that route an id to resolve some of the parameter requirements
+// the regex is giving that route an id to resolve some of the parameter requirements
 function resolveParams(route) {
 	return route.replace(/:([A-Za-z_]+)/g, '1');
 }
@@ -515,34 +484,21 @@ function escapeForEgrepLiteral(str) {
 	return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Convert a full API path from routes.json into the router-local path
- * we expect to find inside src/server/routes.
- *
- * Examples:
- *  '/api/users/'              -> '/'
- *  '/api/users/:user_id'      -> '/:user_id'
- *  '/api/groups/edit'         -> '/edit'
- *  '/api/logs/info'           -> '/info'
- *  '/api/readings/line/raw/meter/:meter_id' -> '/line/raw/meter/:meter_id'
- */
 function apiToRouterLocal(apiPath) {
 	const s = normalizePath(apiPath);
 	if (!s) return null;
 
-	const parts = s.split('/').filter(Boolean); // ['api','users',':user_id']
+	const parts = s.split('/').filter(Boolean);
 	if (parts.length >= 2 && parts[0] === 'api') {
-		const rest = parts.slice(2); // drop 'api' + resource segment
+		const rest = parts.slice(2);
 		return '/' + rest.join('/');
 	}
 
-	// If it doesn't start with /api, treat as already local
+	// if it doesn't start with /api, treat as already local
 	return s;
 }
 
-
-//Load expected routes from routes.json 
- 
+// load expected routes from routes.json 
 function loadExpectedLocalPaths() {
 	if (!fs.existsSync(ROUTES_JSON)) {
 		throw new Error(`routes.json not found at: ${ROUTES_JSON}`);
@@ -574,15 +530,15 @@ function findActualLocalPathsViaGrep() {
 	const WS = '[[:space:]]*';
 	const METHODS = '(get|post|put|patch|delete|all)';
 
-	// Capture the route after .get('...')
+	// capture the route after .get('...')
 	const patternCall =
 		`${IDENT}${WS}\\.${WS}${METHODS}${WS}\\(${WS}'([^']+)'`;
 
-	// Capture the route after .route('...')
+	// capture the route after .route('...')
 	const patternRoute =
 		`${IDENT}${WS}\\.${WS}route${WS}\\(${WS}'([^']+)'${WS}\\)`;
 
-	//run grep twice and extract captured groups
+	// run grep twice and extract captured group 1 from each line of output, which is the route string
 	const baseArgs = [
 		'-R',
 		'--line-number',
