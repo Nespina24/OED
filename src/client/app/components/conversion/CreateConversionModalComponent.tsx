@@ -9,12 +9,13 @@ import { FormattedMessage } from 'react-intl';
 import { Button, Col, Container, FormFeedback, FormGroup, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader, Row } from 'reactstrap';
 import TooltipHelpComponent from '../TooltipHelpComponent';
 import { conversionsApi } from '../../redux/api/conversionsApi';
+import { selectUnitDataById } from '../../redux/api/unitsApi';
 import { useAppSelector } from '../../redux/reduxHooks';
 import { selectDefaultCreateConversionValues, selectIsValidConversion } from '../../redux/selectors/adminSelectors';
 import '../../styles/modal.css';
 import { tooltipBaseStyle } from '../../styles/modalStyle';
 import { TrueFalseType } from '../../types/items';
-import { showErrorNotification } from '../../utils/notifications';
+import { showSuccessNotification, showErrorNotification } from '../../utils/notifications';
 import { useTranslate } from '../../redux/componentHooks';
 import TooltipMarkerComponent from '../TooltipMarkerComponent';
 import ConfirmActionModalComponent from '../ConfirmActionModalComponent';
@@ -56,6 +57,9 @@ export default function CreateConversionModalComponent() {
 	// Want units in sorted order by identifier regardless of case.
 
 	const defaultValues = useAppSelector(selectDefaultCreateConversionValues);
+	// Look up unit identifiers (not IDs) from Redux using the selected sourceId/destinationId,
+	// same approach as ConversionViewComponent and the source/destination selection menus.
+	const unitDataById = useAppSelector(selectUnitDataById);
 
 	/* State */
 	// Modal show
@@ -111,11 +115,23 @@ export default function CreateConversionModalComponent() {
 		return source?.typeOfUnit === UnitType.meter;
 	};
 
-	// Determine whether the selected source or destination is a suffix unit
+	// Determine whether the selected source or destination is a suffix unit.
+	// It is a suffix unit if it is of type suffix or it has a suffix.
 	const isSuffixUsed = () => {
 		const source = defaultValues.sourceOptions.find(u => u.id === conversionState.sourceId);
 		const dest = defaultValues.sourceOptions.find(u => u.id === conversionState.destinationId);
-		return source?.typeOfUnit === UnitType.suffix || dest?.typeOfUnit === UnitType.suffix;
+		// If neither source or dest is defined/set then not yet using a suffix unit.
+		let result = false;
+		// If the source or dest is not defined then it should not return true (not suffix) so skip test in that case.
+		if (source != undefined) {
+			// First part not needed now but do to be safe into future.
+			result = result || source.typeOfUnit === UnitType.suffix || source.suffix !== '';
+		}
+		if (dest != undefined) {
+			// If either result is true then the result is true.
+			result = result || dest.typeOfUnit === UnitType.suffix || dest.suffix !== '';
+		}
+		return result;
 	};
 
 	/* Warning Modal */
@@ -125,7 +141,23 @@ export default function CreateConversionModalComponent() {
 
 		//Proceed with the creation of the conversion
 		setShowModal(false);
-		addConversionMutation(pendingConversion);
+		addConversionMutation(pendingConversion)
+			.unwrap()
+			.then(() => {
+				showSuccessNotification(
+					translate('conversion.successfully.create.conversion') +
+					' (' + translate('conversion.source') + ' "' + unitDataById[pendingConversion.sourceId]?.identifier + '"' +
+					', ' + translate('conversion.destination') + ' "' + unitDataById[pendingConversion.destinationId]?.identifier + '")'
+				);
+			})
+			.catch(err => {
+				showErrorNotification(
+					translate('conversion.failed.to.create.conversion') +
+					' (' + translate('conversion.source') + ' "' + unitDataById[pendingConversion.sourceId]?.identifier + '"' +
+					', ' + translate('conversion.destination') + ' "' + unitDataById[pendingConversion.destinationId]?.identifier + '") ' +
+					err.data
+				);
+			});
 		resetState();
 	};
 
@@ -141,23 +173,51 @@ export default function CreateConversionModalComponent() {
 	};
 	/* End Warning Modal */
 
+	// This helper function will fix up the argument that will be used in addConversionMutation().
+	// The helper function will handle the omit() which separates it from the addConversionMutation().
+	// This helper function will also computes bidirectional based on the current source/destination selections.
+	// This helper function is introduced to allow the CreateConversion to be similar to the Create requests on other client files.
+	const buildConversionSubmitState = (state: typeof conversionState) => ({
+		...omit(state, 'sourceOptions', 'destinationOptions'),
+		bidirectional: isMeterSource() ? false : state.bidirectional
+	});
+
 	// Submit
 	const handleSubmit = () => {
+		// Used for the ShowErrorNotification
+		const pending = buildConversionSubmitState(conversionState);
+		setPendingConversion(pending);
+
 		// Show warning modal if slope and intercept are both 0
 		if (conversionState.slope === 0 && conversionState.intercept === 0) {
-			setPendingConversion({...omit(conversionState, 'sourceOptions'),
-				bidirectional: (isMeterSource() || isSuffixUsed()) ? false : conversionState.bidirectional});
 			setWarningMessage(translate('conversion.slope.intercept.zero'));
 			setShowWarningModal(true);
 		} else if (validConversion) {
 			// Close modal first to avoid repeat clicks
 			setShowModal(false);
+
 			// Add the new conversion and update the store
 			// Omit the source options , do not need to send in request so remove here.
 			// If source is a meter, make bidirectional false
 			// If source or destination is a suffix unit, make bidirectional false
-			addConversionMutation({...omit(conversionState, 'sourceOptions'),
-				bidirectional: (isMeterSource() || isSuffixUsed()) ? false : conversionState.bidirectional});
+			addConversionMutation(buildConversionSubmitState(conversionState))
+				.unwrap()
+				.then(() => {
+					// Show source/destination identifiers (not numeric IDs)
+					showSuccessNotification(
+						translate('conversion.successfully.create.conversion') +
+						' (' + translate('conversion.source') + ' "' + unitDataById[pending.sourceId]?.identifier + '"' +
+						', ' + translate('conversion.destination') + ' "' + unitDataById[pending.destinationId]?.identifier + '")'
+					);
+				})
+				.catch(err => {
+					showErrorNotification(
+						translate('conversion.failed.to.create.conversion') +
+						' (' + translate('conversion.source') + ' "' + unitDataById[pending.sourceId]?.identifier + '"' +
+						', ' + translate('conversion.destination') + ' "' + unitDataById[pending.destinationId]?.identifier + '") ' +
+						err.data
+					);
+				});
 			resetState();
 		} else {
 			showErrorNotification(reason);
@@ -207,15 +267,31 @@ export default function CreateConversionModalComponent() {
 						setShowUnsavedWarning(false);
 						setHasUnsavedChanges(false);
 						if (conversionState.slope === 0 && conversionState.intercept === 0) {
-							setPendingConversion({...omit(conversionState, 'sourceOptions'),
-								bidirectional: (isMeterSource() || isSuffixUsed()) ? false : conversionState.bidirectional});
+							setPendingConversion(buildConversionSubmitState(conversionState));
 							setWarningMessage(translate('conversion.slope.intercept.zero'));
 							setShowWarningModal(true);
 						}
 						else if (validConversion) {
 							setShowModal(false);
-							addConversionMutation({...omit(conversionState, 'sourceOptions'),
-								bidirectional: (isMeterSource() || isSuffixUsed()) ? false : conversionState.bidirectional});
+
+							addConversionMutation(buildConversionSubmitState(conversionState))
+								.unwrap()
+								.then(() => {
+									// Show source/destination identifiers (not numeric IDs)
+									showSuccessNotification(
+										translate('conversion.successfully.create.conversion') +
+										' (' + translate('conversion.source') + ' "' + unitDataById[conversionState.sourceId]?.identifier + '"' +
+										', ' + translate('conversion.destination') + ' "' + unitDataById[conversionState.destinationId]?.identifier + '")'
+									);
+								})
+								.catch(err => {
+									showErrorNotification(
+										translate('conversion.failed.to.create.conversion') +
+										' (' + translate('conversion.source') + ' "' + unitDataById[conversionState.sourceId]?.identifier + '"' +
+										', ' + translate('conversion.destination') + ' "' + unitDataById[conversionState.destinationId]?.identifier + '") ' +
+										err.data
+									);
+								});
 							resetState();
 						}
 						else {
@@ -260,7 +336,7 @@ export default function CreateConversionModalComponent() {
 										name='sourceId'
 										type='select'
 										value={conversionState.sourceId}
-										onChange={e => {handleNumberChange(e);}}
+										onChange={e => { handleNumberChange(e); }}
 										invalid={conversionState.sourceId === -999}>
 										{<option
 											value={-999}
@@ -287,7 +363,7 @@ export default function CreateConversionModalComponent() {
 										name='destinationId'
 										type='select'
 										value={conversionState.destinationId}
-										onChange={e => {handleNumberChange(e);}}
+										onChange={e => { handleNumberChange(e); }}
 										invalid={conversionState.destinationId === -999}>
 										{<option
 											value={-999}
@@ -313,7 +389,7 @@ export default function CreateConversionModalComponent() {
 								id='bidirectional'
 								name='bidirectional'
 								type='select'
-								onChange={e => {handleBooleanChange(e);}}
+								onChange={e => { handleBooleanChange(e); }}
 								value={String(conversionState.bidirectional)}
 								invalid={(isMeterSource() || isSuffixUsed()) && conversionState.bidirectional === true}>
 								{Object.keys(TrueFalseType).map(key => {
@@ -322,12 +398,12 @@ export default function CreateConversionModalComponent() {
 							</Input>
 							{isMeterSource() && conversionState.bidirectional === true && (
 								<FormFeedback className='d-block'>
-									<FormattedMessage id="conversion.bidirectional.disabled.meter"/>
+									<FormattedMessage id="conversion.bidirectional.disabled.meter" />
 								</FormFeedback>
 							)}
-							{isSuffixUsed() && conversionState.bidirectional === true &&  (
+							{isSuffixUsed() && conversionState.bidirectional === true && (
 								<FormFeedback className='d=block'>
-									<FormattedMessage id="conversion.bidirectional.disabled.suffix"/>
+									<FormattedMessage id="conversion.bidirectional.suffix" />
 								</FormFeedback>
 							)}
 						</FormGroup>
@@ -341,7 +417,7 @@ export default function CreateConversionModalComponent() {
 										name='slope'
 										type='number'
 										value={conversionState.slope}
-										onChange={e => {handleNumberChange(e);}}
+										onChange={e => { handleNumberChange(e); }}
 									/>
 								</FormGroup>
 							</Col>
@@ -354,7 +430,7 @@ export default function CreateConversionModalComponent() {
 										name='intercept'
 										type='number'
 										value={conversionState.intercept}
-										onChange={e => {handleNumberChange(e);}}
+										onChange={e => { handleNumberChange(e); }}
 									/>
 								</FormGroup>
 							</Col>
@@ -366,7 +442,7 @@ export default function CreateConversionModalComponent() {
 								id='note'
 								name='note'
 								type='textarea'
-								onChange={e => {handleStringChange(e);}}
+								onChange={e => { handleStringChange(e); }}
 								value={conversionState.note}
 							/>
 						</FormGroup>
@@ -374,7 +450,7 @@ export default function CreateConversionModalComponent() {
 				</ModalBody>
 				<ModalFooter>
 					{
-						// Todo looks kind of bad make a better visible notification
+						// TODO looks kind of bad make a better visible notification
 						!validConversion && <p>{reason}</p>
 					}
 

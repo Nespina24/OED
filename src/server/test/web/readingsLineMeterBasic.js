@@ -7,16 +7,17 @@
     See: https://github.com/OpenEnergyDashboard/DesignDocs/blob/main/testing/testing.md for information.
 */
 
-const { chai, mocha, expect, app } = require('../common');
+const { chai, mocha, expect } = require('../common');
+const { app } = require('../commonTestDB');
 const Unit = require('../../models/Unit');
 const { prepareTest,
     getUnitId,
     ETERNITY,
     METER_ID,
-    HTTP_CODE,
     unitDatakWh,
     conversionDatakWh,
     meterDatakWh } = require('../../util/readingsUtils');
+const { HTTP_CODES } = require('../../util/httpCodes');
 
 mocha.describe('readings API', () => {
     mocha.describe('readings test, test if data returned by API is as expected', () => {
@@ -34,7 +35,7 @@ mocha.describe('readings API', () => {
                     // unitReadings should return as json
                     expect(res).to.be.json;
                     // the route should not return a bad request
-                    expect(res).to.have.status(HTTP_CODE.OK);
+                    expect(res).to.have.status(HTTP_CODES.OK);
                     // Check if the first element returned by the API is the correct format
                     expect(res.body).to.have.property(`${METER_ID}`).to.have.property('0').to.have.property('reading');
                     expect(res.body).to.have.property(`${METER_ID}`).to.have.property('0').to.have.property('startTimestamp');

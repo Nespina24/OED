@@ -515,13 +515,24 @@ function escapeForEgrepLiteral(str) {
 	return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Convert a full API path from routes.json into the router-local path
+ * we expect to find inside src/server/routes.
+ *
+ * Examples:
+ *  '/api/users/'              -> '/'
+ *  '/api/users/:user_id'      -> '/:user_id'
+ *  '/api/groups/edit'         -> '/edit'
+ *  '/api/logs/info'           -> '/info'
+ *  '/api/readings/line/raw/meter/:meter_id' -> '/line/raw/meter/:meter_id'
+ */
 function apiToRouterLocal(apiPath) {
 	const s = normalizePath(apiPath);
 	if (!s) return null;
 
-	const parts = s.split('/').filter(Boolean); 
+	const parts = s.split('/').filter(Boolean); // ['api','users',':user_id']
 	if (parts.length >= 2 && parts[0] === 'api') {
-		const rest = parts.slice(2); 
+		const rest = parts.slice(2); // drop 'api' + resource segment
 		return '/' + rest.join('/');
 	}
 

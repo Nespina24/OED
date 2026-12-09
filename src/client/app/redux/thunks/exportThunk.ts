@@ -25,12 +25,18 @@ import { createAppThunk } from './appThunk';
 import { selectAnythingFetching } from '../../redux/selectors/apiSelectors';
 import { RootState } from '../../store';
 import { find, sortBy } from 'lodash';
+import { estimateRawExportSizeMB } from '../../../../common/RawExportFileSize';
 
 const selectCanExport = (state: RootState) => {
 	const fetchInProgress = selectAnythingFetching(state);
 	const { meterDeps, groupDeps } = selectLineChartDeps(state);
 	return !fetchInProgress && (meterDeps.compatibleEntities.length > 0 || groupDeps.compatibleEntities.length > 0);
 };
+
+interface ExportRawReadingsArgs {
+	// Asks the user to confirm a large download in a modal. Resolves to true if they click Continue.
+	requestConfirmation: (message: string) => Promise<boolean>;
+}
 
 export const exportGraphReadingsThunk = createAppThunk(
 	'graph/exportGraphData',
@@ -114,7 +120,7 @@ export const exportGraphReadingsThunk = createAppThunk(
 
 export const exportRawReadings = createAppThunk(
 	'graph/ExportRaw',
-	async (_arg, api) => {
+	async ({ requestConfirmation }: ExportRawReadingsArgs, api) => {
 		const state = api.getState();
 		if (!selectCanExport(state)) {
 			return api.rejectWithValue('Data Fetch In Progress, Or No data');
@@ -134,9 +140,7 @@ export const exportRawReadings = createAppThunk(
 		// the wrong value. The time to do this is small compared to most raw exports (if file is large
 		// when it matters).
 		const count = await dispatch(metersApi.endpoints.lineReadingsCount.initiate({ meterIDs, timeInterval })).unwrap();
-		// Estimated file size in MB. Note that changing the language effects the size about +/- 8%.
-		// This is just a decent estimate for larger files.
-		const fileSize = (count * 0.082 / 1000);
+		const fileSize = estimateRawExportSizeMB(count);
 		// Decides if the readings should be exported, true if should.
 		let shouldDownload = false;
 		if (fileSize <= adminState.defaultWarningFileSize) {
@@ -149,7 +153,7 @@ export const exportRawReadings = createAppThunk(
 				// A user allowed to do this but need to check okay with them.
 				const msg = translate('csv.download.size.warning.size') + ` ${fileSize.toFixed(2)}MB. ` +
 					translate('csv.download.size.warning.verify') + '?';
-				const consent = window.confirm(msg);
+				const consent = await requestConfirmation(msg);
 				if (consent) {
 					shouldDownload = true;
 				}
@@ -163,7 +167,7 @@ export const exportRawReadings = createAppThunk(
 			// Anyone can download if they approve
 			const msg = translate('csv.download.size.warning.size') + ` ${fileSize.toFixed(2)}MB. ` +
 				translate('csv.download.size.warning.verify') + '?';
-			const consent = window.confirm(msg);
+			const consent = await requestConfirmation(msg);
 			if (consent) {
 				shouldDownload = true;
 			}
@@ -217,11 +221,16 @@ export const exportRawReadings = createAppThunk(
 
 				// Get the raw readings.
 				const response = dispatch(metersApi.endpoints.rawLineReadings.initiate({ meterID, timeInterval }));
-				const lineReadings = await response.unwrap();
-				// unsub from query after a minute.
-				setTimeout(() => { response.unsubscribe(); }, 60000);
-				// Get the CSV to to user.
-				downloadRawCSV(lineReadings, currentMeterIdentifier, unitIdentifier);
+				try {
+					const lineReadings = await response.unwrap();
+					// Get the CSV to to user.
+					downloadRawCSV(lineReadings, currentMeterIdentifier, unitIdentifier);
+				} catch (err) {
+					showErrorNotification('Error: Server Rejection of Export');
+				} finally {
+					// unsub from query after a minute.
+					setTimeout(() => { response.unsubscribe(); }, 60000);
+				}
 			}
 		}
 
